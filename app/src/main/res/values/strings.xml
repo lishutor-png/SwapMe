@@ -1,0 +1,153 @@
+<resources>
+    <string name="app_name">SwapMe</string>
+    <string name="app_tagline">Swap Faces. Stay Creative.</string>
+
+    <!-- Splash -->
+    <string name="splash_offline_note">100% Offline · Diproses Lokal</string>
+    <string name="cd_swapme_logo">Logo SwapMe</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_models">Model AI</string>
+    <string name="nav_settings">Pengaturan</string>
+
+    <!-- Home -->
+    <string name="home_offline_badge">100% Offline</string>
+    <string name="home_section_create">Buat Face Swap</string>
+    <string name="home_source_face_title">Source Face</string>
+    <string name="home_source_face_hint">Pilih foto wajah sumber yang jelas</string>
+    <string name="home_target_photo_title">Target Photo</string>
+    <string name="home_target_photo_hint">Pilih foto tujuan yang akan diganti</string>
+    <string name="home_pick_photo">Pilih Foto</string>
+    <string name="home_change_photo">Ganti</string>
+    <string name="home_remove_photo">Hapus</string>
+    <string name="home_preview_zoom">Lihat Penuh</string>
+    <string name="home_configure_cta">Atur Kualitas</string>
+    <string name="home_swap_cta">Mulai Face Swap</string>
+    <string name="home_detect_faces_cta">Deteksi Wajah</string>
+    <string name="home_consent_title">Izin Foto</string>
+    <string name="home_consent_body">Gunakan hanya foto milik sendiri atau yang sudah mendapat izin. Semua proses berjalan offline di perangkat.</string>
+    <string name="home_consent_ack">Saya menggunakan foto yang berizin</string>
+    <string name="home_model_not_installed_title">Model AI belum dipasang</string>
+    <string name="home_model_not_installed_desc">Pasang model ONNX lokal melalui menu Model AI untuk mengaktifkan face swap.</string>
+    <string name="home_open_model_guide">Buka Model AI</string>
+    <string name="home_multi_face_title">Pilih Satu Wajah Target</string>
+    <string name="home_multi_face_desc">Ketuk kotak wajah yang ingin diganti pada foto tujuan.</string>
+    <string name="home_swap_readiness_ready">Model wajib siap diproses secara lokal.</string>
+    <string name="home_swap_readiness_need_photos">Pilih Source Face dan Target Photo terlebih dahulu.</string>
+    <string name="home_swap_readiness_need_models">Model AI wajib belum siap. Pasang melalui menu Model AI.</string>
+    <string name="home_swap_readiness_need_face">Pilih satu wajah target pada foto tujuan.</string>
+    <string name="home_swap_readiness_need_consent">Centang pernyataan izin foto untuk memulai.</string>
+    <string name="home_clear_selection">Reset Foto</string>
+    <string name="home_last_result_title">Terakhir Dikerjakan</string>
+    <string name="home_last_result_empty">Belum ada hasil face swap</string>
+    <string name="home_last_result_view">Lihat Hasil</string>
+    <string name="home_last_result_delete">Hapus</string>
+    <string name="home_last_result_delete_title">Hapus Hasil Terakhir?</string>
+    <string name="home_last_result_delete_body">Salinan hasil di penyimpanan internal SwapMe akan dihapus. Foto asli Anda di galeri tidak akan berubah.</string>
+
+    <!-- Common dialogs -->
+    <string name="dialog_cancel">Batal</string>
+    <string name="dialog_confirm_delete">Hapus</string>
+
+    <!-- Config -->
+    <string name="config_title">Konfigurasi Face Swap</string>
+    <string name="config_subtitle">Sesuaikan kualitas, akselerasi, dan blending sebelum memproses</string>
+    <string name="config_selected_photos">Foto Terpilih</string>
+    <string name="config_start_process">Mulai Face Swap</string>
+    <string name="config_model_warning">Model AI lokal belum terpasang. Memulai proses akan memvalidasi status model secara jujur tanpa simulasi palsu.</string>
+    <string name="config_no_photos">Belum ada foto terpilih. Kembali ke Beranda untuk memilih Source Face dan Target Photo.</string>
+    <string name="config_privacy_note">Embedding wajah hanya digunakan sementara di RAM dan tidak pernah disimpan permanen.</string>
+
+    <!-- Processing & Result -->
+    <string name="result_title">Hasil Face Swap</string>
+    <string name="result_cancel">Batalkan Proses</string>
+    <string name="result_cancelled">Pemrosesan dibatalkan dan file sementara telah dibersihkan.</string>
+    <string name="result_before">Sebelum</string>
+    <string name="result_after">Sesudah</string>
+    <string name="result_view_final">Final Blend</string>
+    <string name="result_view_compare">Bandingkan</string>
+    <string name="result_inspect">Perbesar &amp; Inspeksi</string>
+    <string name="result_save_gallery">Simpan ke Galeri</string>
+    <string name="result_save_jpeg">JPEG</string>
+    <string name="result_save_png">PNG</string>
+    <string name="result_share">Bagikan</string>
+    <string name="result_new_swap">Buat Face Swap Baru</string>
+    <string name="result_technical_details">Detail Teknis</string>
+    <string name="result_saved_success">Berhasil disimpan ke galeri Pictures/SwapMe.</string>
+    <string name="result_back_home">Kembali ke Beranda</string>
+    <string name="result_retry">Coba Lagi</string>
+    <string name="result_slider_hint">Geser untuk membandingkan Sebelum &amp; Sesudah</string>
+    <string name="result_error_title">Pemrosesan Tidak Dapat Dilanjutkan</string>
+    <string name="result_model_missing_action">Buka Model AI</string>
+    <string name="result_no_result_yet">Belum ada hasil aktif. Pilih Source Face dan Target Photo dari Beranda.</string>
+    <string name="result_processing_local">Memproses secara lokal di perangkat…</string>
+
+    <!-- Models -->
+    <string name="models_title">Model AI Lokal</string>
+    <string name="models_subtitle">Kelola &amp; verifikasi model ONNX secara offline</string>
+    <string name="models_refresh">Periksa Ulang</string>
+    <string name="models_import">Pasang File .onnx</string>
+    <string name="models_remove">Hapus Model</string>
+    <string name="models_guide_title">Panduan Pemasangan</string>
+    <string name="models_guide_step_1">1. Siapkan file bobot .onnx resmi yang sesuai lisensi.</string>
+    <string name="models_guide_step_2">2. Pilih Pasang File .onnx pada slot model terkait.</string>
+    <string name="models_guide_step_3">3. SwapMe memvalidasi header, opset, tensor, dan integritas secara lokal tanpa internet.</string>
+    <string name="models_status_missing">Belum dipasang</string>
+    <string name="models_status_installed">Terpasang</string>
+    <string name="models_status_unverified">Belum diverifikasi</string>
+    <string name="models_status_ready">Valid</string>
+    <string name="models_status_invalid">Tidak kompatibel</string>
+    <string name="models_status_incompatible">Tidak kompatibel</string>
+    <string name="models_status_dependency_missing">Dependency belum terpenuhi</string>
+    <string name="models_status_engine_ready">Valid</string>
+    <string name="models_no_auto_download">Tanpa pengunduhan otomatis. Tanpa simulasi AI palsu.</string>
+    <string name="models_remove_confirm_title">Hapus Model Lokal?</string>
+    <string name="models_remove_confirm_body">File model akan dihapus dari penyimpanan internal aplikasi. Anda dapat memasangnya kembali kapan saja.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_section_acceleration">Akselerasi Inferensi</string>
+    <string name="settings_ep_cpu">CPU / XNNPACK</string>
+    <string name="settings_ep_cpu_desc">Baseline stabil untuk sebagian besar perangkat Android.</string>
+    <string name="settings_ep_nnapi">NNAPI + CPU Fallback</string>
+    <string name="settings_ep_nnapi_desc">Gunakan NPU/GPU bila didukung, otomatis kembali ke CPU.</string>
+    <string name="settings_section_quality">Kualitas &amp; Output</string>
+    <string name="settings_preserve_resolution">Pertahankan Resolusi Asli</string>
+    <string name="settings_preserve_resolution_desc">Hindari downscale permanen pada hasil akhir.</string>
+    <string name="settings_enable_restoration">Face Restoration (Jika Tersedia)</string>
+    <string name="settings_enable_restoration_desc">Aktif saat model restoration terpasang.</string>
+    <string name="settings_color_harmonization">Color Harmonization</string>
+    <string name="settings_color_harmonization_desc">Menyelaraskan warna wajah dengan foto tujuan.</string>
+    <string name="settings_blend_strength">Kekuatan Feather Blending</string>
+    <string name="settings_default_format">Format Output Default</string>
+    <string name="settings_jpeg_quality">Kualitas JPEG</string>
+    <string name="settings_section_privacy">Privasi &amp; Penyimpanan</string>
+    <string name="settings_clean_temp">Bersihkan File Sementara</string>
+    <string name="settings_temp_cleaned">File sementara berhasil dibersihkan.</string>
+    <string name="settings_privacy_summary">100% offline · Tanpa akun · Tanpa izin INTERNET · Tanpa embedding permanen.</string>
+    <string name="settings_privacy_detail">Foto diproses di perangkat Anda. File sementara langsung dihapus setelah proses selesai, gagal, atau dibatalkan.</string>
+    <string name="settings_opencv_status">OpenCV Native</string>
+    <string name="settings_ort_status">ONNX Runtime</string>
+    <string name="settings_reset_consent">Tampilkan Ulang Izin Foto</string>
+    <string name="settings_manage_models">Kelola Model AI</string>
+    <string name="settings_section_about">Tentang Aplikasi</string>
+    <string name="settings_about_desc">SwapMe · Swap Faces. Stay Creative.\nAplikasi Single Face Swap 100% offline.</string>
+
+    <!-- Common -->
+    <string name="cd_source_preview">Pratinjau foto wajah sumber</string>
+    <string name="cd_target_preview">Pratinjau foto tujuan</string>
+    <string name="cd_result_preview">Pratinjau hasil face swap</string>
+    <string name="cd_last_result_thumbnail">Thumbnail hasil face swap terakhir</string>
+    <string name="cd_navigate_back">Kembali</string>
+    <string name="cd_swap_icon">Ikon pertukaran wajah</string>
+    <string name="cd_open_settings">Buka Pengaturan</string>
+
+    <!-- Stage 2A: Detection & Alignment -->
+    <string name="home_cancel_detect_cta">Batalkan Deteksi</string>
+    <string name="settings_section_detection">Deteksi Wajah &amp; Landmark</string>
+    <string name="settings_detection_confidence">Ambang Confidence Deteksi</string>
+    <string name="settings_detection_nms">Ambang NMS IoU</string>
+    <string name="settings_show_debug_landmarks">Tampilkan Box &amp; Landmark Debug</string>
+    <string name="settings_show_debug_landmarks_desc">Tampilkan kotak deteksi dan titik landmark pada pratinjau.</string>
+</resources>

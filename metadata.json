@@ -1,0 +1,6 @@
+{
+  "name": "SwapMe",
+  "description": "SwapMe — Swap Faces. Stay Creative. Aplikasi Single Face Swap 100% offline berbasis ONNX Runtime Android dan OpenCV tanpa internet, akun, atau layanan cloud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
