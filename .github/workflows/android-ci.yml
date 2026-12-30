@@ -1,0 +1,178 @@
+name: SwapMe Android CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    name: Test & Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses and install required packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platform-tools" "build-tools;37.0.0" || sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-37.0" || sdkmanager --install "platforms;android-37" || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Gradle wrapper is executable
+        shell: bash
+        run: chmod +x ./gradlew
+
+      - name: Ensure debug keystore exists for debugConfig signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              echo "Restoring debug.keystore from debug.keystore.base64"
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              echo "Generating standard debug.keystore for CI"
+              keytool -genkeypair \
+                -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Run clean build, regression tests, and assembleDebug
+        shell: bash
+        run: ./gradlew clean test assembleDebug --stacktrace
+
+      - name: Validate Debug APK artifact
+        id: validate_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::APK file not found at $APK_PATH"
+            exit 1
+          fi
+
+          APK_SIZE_BYTES=$(wc -c < "$APK_PATH")
+          APK_SIZE_HUMAN=$(du -h "$APK_PATH" | cut -f1)
+          echo "APK found: $APK_PATH ($APK_SIZE_BYTES bytes / $APK_SIZE_HUMAN)"
+
+          if [ "$APK_SIZE_BYTES" -le 0 ]; then
+            echo "::error::APK file is empty (0 bytes)"
+            exit 1
+          fi
+
+          # Pastikan file valid sebagai ZIP/APK
+          unzip -tq "$APK_PATH"
+          echo "ZIP/APK integrity check: OK"
+
+          # Pastikan tidak ada bobot model ONNX yang ikut dibundel ke dalam APK
+          ONNX_ENTRIES=$(unzip -l "$APK_PATH" | grep -i '\.onnx$' || true)
+          if [ -n "$ONNX_ENTRIES" ]; then
+            echo "::error::Found bundled ONNX model file(s) inside APK:"
+            echo "$ONNX_ENTRIES"
+            exit 1
+          fi
+          echo "Bundled ONNX model check: OK (none found)"
+
+          # Cari aapt2 atau aapt dari Android SDK build-tools
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          AAPT2_BIN=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          AAPT_BIN=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -name aapt -type f 2>/dev/null | sort -V | tail -n 1 || true)
+
+          if [ -n "$AAPT2_BIN" ]; then
+            BADGING=$("$AAPT2_BIN" dump badging "$APK_PATH")
+            PERMS=$("$AAPT2_BIN" dump permissions "$APK_PATH")
+          elif [ -n "$AAPT_BIN" ]; then
+            BADGING=$("$AAPT_BIN" dump badging "$APK_PATH")
+            PERMS=$("$AAPT_BIN" dump permissions "$APK_PATH")
+          else
+            echo "::error::Neither aapt2 nor aapt found in $SDK_ROOT/build-tools"
+            exit 1
+          fi
+
+          APP_ID=$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)
+          echo "Detected applicationId: $APP_ID"
+          if [ "$APP_ID" != "com.lish.swapme" ]; then
+            echo "::error::Expected applicationId 'com.lish.swapme', got '$APP_ID'"
+            exit 1
+          fi
+
+          if echo "$PERMS" | grep -q "android.permission.INTERNET"; then
+            echo "::error::Forbidden permission detected: android.permission.INTERNET"
+            exit 1
+          fi
+          if echo "$PERMS" | grep -q "android.permission.ACCESS_NETWORK_STATE"; then
+            echo "::error::Forbidden permission detected: android.permission.ACCESS_NETWORK_STATE"
+            exit 1
+          fi
+          echo "Offline permission check: OK (no INTERNET / ACCESS_NETWORK_STATE)"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### SwapMe Debug APK Validation"
+              echo "- **Application ID:** \`$APP_ID\`"
+              echo "- **APK File:** \`$APK_PATH\`"
+              echo "- **APK Size:** $APK_SIZE_HUMAN ($APK_SIZE_BYTES bytes)"
+              echo "- **Permissions Check:** No \`INTERNET\`, no \`ACCESS_NETWORK_STATE\`"
+              echo "- **Bundled ONNX Models:** None"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwapMe-Test-Reports
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload SwapMe Debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwapMe-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
