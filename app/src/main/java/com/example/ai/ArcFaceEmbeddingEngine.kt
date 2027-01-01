@@ -16,6 +16,7 @@ data class EmbeddingExtractionResult(
     val embedding: FloatArray,
     val executionProviderUsed: ExecutionProvider,
     val usedCpuFallback: Boolean,
+    val diagnostics: com.example.domain.model.VectorDiagnosticStats? = null,
 ) {
     /** Menghapus vektor embedding dari RAM segera setelah selesai digunakan (privasi). */
     fun wipe() {
@@ -129,12 +130,20 @@ class OnnxArcFaceEmbeddingEngine(
                             modelId = AppConstants.MODEL_ID_RECOGNIZER,
                         )
                         if (normalized is AppResult.Failure) return normalized
+                        val normData = (normalized as AppResult.Success).data
+                        val stats = PipelineDiagnosticsHelper.computeVectorStats(
+                            status = "OK",
+                            raw = raw,
+                            output = normData,
+                            provider = selection.providerUsed,
+                        )
                         raw.fill(0f)
                         AppResult.Success(
                             EmbeddingExtractionResult(
-                                embedding = (normalized as AppResult.Success).data,
+                                embedding = normData,
                                 executionProviderUsed = selection.providerUsed,
                                 usedCpuFallback = selection.usedCpuFallback,
+                                diagnostics = stats,
                             ),
                         )
                     }

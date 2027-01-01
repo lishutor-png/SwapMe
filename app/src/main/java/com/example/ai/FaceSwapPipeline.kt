@@ -10,6 +10,8 @@ import com.example.domain.model.FaceLandmarks
 import com.example.domain.model.InferenceSettings
 import com.example.domain.model.ModelStatus
 import com.example.domain.model.ModelSuiteStatus
+import com.example.domain.model.NormalizedLandmarks
+import com.example.domain.model.PixelLandmarks
 import com.example.domain.model.SwapProgress
 import com.example.domain.model.SwapStage
 import com.example.imageprocessing.FaceBlender
@@ -25,6 +27,8 @@ data class FaceSwapPipelineOutput(
     val usedCpuFallback: Boolean,
     val rawSwappedFace256: Bitmap? = null,
     val telemetry: com.example.domain.model.PipelineTelemetry? = null,
+    val diagnostics: com.example.domain.model.PipelineDiagnostics? = null,
+    val diagnosticPreviews: InMemoryDiagnosticPreviews? = null,
 )
 
 /**
@@ -101,12 +105,20 @@ class FaceSwapPipeline(
         selectedTargetFaceId: Int?,
         settings: InferenceSettings,
         captureRawSwapForInspection: Boolean = false,
+        captureDiagnostics: Boolean = false,
         onProgress: suspend (SwapProgress) -> Unit = {},
     ): AppResult<FaceSwapPipelineOutput> {
         var sourceAligned112: Bitmap? = null
         var targetAligned256: Bitmap? = null
         var swappedFace256: Bitmap? = null
         var rawSwapCopyForInspection: Bitmap? = null
+        var diagSourceCrop: Bitmap? = null
+        var diagTargetCrop: Bitmap? = null
+        var diagSourceOverlay: Bitmap? = null
+        var diagTargetOverlay: Bitmap? = null
+        var diagRawGhost: Bitmap? = null
+        var diagFinalBlend: Bitmap? = null
+        var transferDiagPreviews = false
         var harmonizedFace: Bitmap? = null
         var rawEmbedding: EmbeddingExtractionResult? = null
         var convertedEmbedding: EmbeddingExtractionResult? = null
@@ -169,17 +181,20 @@ class FaceSwapPipeline(
             coroutineContext.ensureActive()
             val alignStartNs = System.nanoTime()
 
-            val srcLmRes = resolveLandmarks(sourceBitmap, srcFaces.first(), settings.executionProvider)
+            val srcLmRes = resolveLandmarksWithSource(sourceBitmap, srcFaces.first(), settings.executionProvider)
             if (srcLmRes is AppResult.Failure) return srcLmRes
-            val tgtLmRes = resolveLandmarks(targetBitmap, chosenTargetFace, settings.executionProvider)
+            val tgtLmRes = resolveLandmarksWithSource(targetBitmap, chosenTargetFace, settings.executionProvider)
             if (tgtLmRes is AppResult.Failure) return tgtLmRes
 
-            val srcLandmarksPx = toPixelLandmarks((srcLmRes as AppResult.Success).data, sourceBitmap.width, sourceBitmap.height)
-            val tgtLandmarksPx = toPixelLandmarks((tgtLmRes as AppResult.Success).data, targetBitmap.width, targetBitmap.height)
+            val srcResolved = (srcLmRes as AppResult.Success).data
+            val tgtResolved = (tgtLmRes as AppResult.Success).data
+
+            val srcLandmarksPx: PixelLandmarks = toPixelLandmarks(srcResolved.landmarks, sourceBitmap.width, sourceBitmap.height)
+            val tgtLandmarksPx: PixelLandmarks = toPixelLandmarks(tgtResolved.landmarks, targetBitmap.width, targetBitmap.height)
 
             val srcAligned = imageTransformation.alignFaceBitmap(
                 source = sourceBitmap,
-                landmarks = srcLandmarksPx,
+                landmarks = srcLandmarksPx.value,
                 outputSize = GhostModelAdapter.ARCFACE_INPUT_SIZE,
                 template = GhostModelAdapter.ARCFACE_TEMPLATE,
             )
@@ -187,11 +202,66 @@ class FaceSwapPipeline(
 
             val tgtAligned = imageTransformation.alignFaceBitmap(
                 source = targetBitmap,
-                landmarks = tgtLandmarksPx,
+                landmarks = tgtLandmarksPx.value,
                 outputSize = GhostModelAdapter.GHOST_INPUT_SIZE,
                 template = GhostModelAdapter.GHOST_TEMPLATE,
             )
             targetAligned256 = tgtAligned.alignedBitmap
+
+            val srcAlignStats = if (captureDiagnostics) {
+                PipelineDiagnosticsHelper.buildAlignmentStats(
+                    roleLabel = "Source",
+                    landmarkSource = srcResolved.sourceLabel,
+                    template = GhostModelAdapter.ARCFACE_TEMPLATE,
+                    outputSize = GhostModelAdapter.ARCFACE_INPUT_SIZE,
+                    transformMatrix = srcAligned.metadata.transformMatrix,
+                    pixelLandmarks = srcLandmarksPx.value,
+                    usedNormalizedScaling = true,
+                    fallbackTriggered = srcResolved.fallbackTriggered,
+                )
+            } else {
+                null
+            }
+            val tgtAlignStats = if (captureDiagnostics) {
+                PipelineDiagnosticsHelper.buildAlignmentStats(
+                    roleLabel = "Target",
+                    landmarkSource = tgtResolved.sourceLabel,
+                    template = GhostModelAdapter.GHOST_TEMPLATE,
+                    outputSize = GhostModelAdapter.GHOST_INPUT_SIZE,
+                    transformMatrix = tgtAligned.metadata.transformMatrix,
+                    pixelLandmarks = tgtLandmarksPx.value,
+                    usedNormalizedScaling = true,
+                    fallbackTriggered = tgtResolved.fallbackTriggered,
+                )
+            } else {
+                null
+            }
+            if (captureDiagnostics && srcAlignStats != null && tgtAlignStats != null) {
+                diagSourceCrop = sourceAligned112.copy(Bitmap.Config.ARGB_8888, false)
+                diagTargetCrop = targetAligned256.copy(Bitmap.Config.ARGB_8888, false)
+                diagSourceOverlay = PipelineDiagnosticsHelper.renderAlignmentOverlay(
+                    alignedCrop = sourceAligned112,
+                    pixelLandmarks = srcLandmarksPx.value,
+                    forwardMatrix = srcAligned.metadata.transformMatrix,
+                    canonicalPoints = imageTransformation.canonicalLandmarks(
+                        GhostModelAdapter.ARCFACE_INPUT_SIZE,
+                        GhostModelAdapter.ARCFACE_TEMPLATE,
+                    ),
+                    rotationDegrees = srcAlignStats.rotationDegrees,
+                    transformation = imageTransformation,
+                )
+                diagTargetOverlay = PipelineDiagnosticsHelper.renderAlignmentOverlay(
+                    alignedCrop = targetAligned256,
+                    pixelLandmarks = tgtLandmarksPx.value,
+                    forwardMatrix = tgtAligned.metadata.transformMatrix,
+                    canonicalPoints = imageTransformation.canonicalLandmarks(
+                        GhostModelAdapter.GHOST_INPUT_SIZE,
+                        GhostModelAdapter.GHOST_TEMPLATE,
+                    ),
+                    rotationDegrees = tgtAlignStats.rotationDegrees,
+                    transformation = imageTransformation,
+                )
+            }
             alignmentMs = (System.nanoTime() - alignStartNs) / 1_000_000L
             ramPeakMb = maxOf(ramPeakMb, RealModelValidator.currentHeapUsedMb())
 
@@ -236,6 +306,9 @@ class FaceSwapPipeline(
             if (captureRawSwapForInspection) {
                 rawSwapCopyForInspection = swappedFace256.copy(Bitmap.Config.ARGB_8888, false)
             }
+            if (captureDiagnostics) {
+                diagRawGhost = swappedFace256.copy(Bitmap.Config.ARGB_8888, false)
+            }
 
             // Langkah 11-12: Color harmonization & blending kembali ke koordinat resolusi asli
             onProgress(
@@ -255,6 +328,7 @@ class FaceSwapPipeline(
                     sourceFace = swappedFace256,
                     referenceFace = targetAligned256,
                     strength = 0.75f,
+                    alignment = tgtAligned.metadata,
                 )
                 harmonizedFace
             } else {
@@ -287,6 +361,53 @@ class FaceSwapPipeline(
                 sessionsClosedCleanly = true,
             )
 
+            val diagnostics = if (captureDiagnostics) {
+                val arcStats = rawEmbedding.diagnostics ?: PipelineDiagnosticsHelper.computeVectorStats(
+                    status = "OK",
+                    raw = null,
+                    output = rawEmbedding.embedding,
+                    provider = rawEmbedding.executionProviderUsed,
+                )
+                val crossStats = convertedEmbedding.diagnostics ?: PipelineDiagnosticsHelper.computeVectorStats(
+                    status = "OK",
+                    raw = null,
+                    output = convertedEmbedding.embedding,
+                    provider = convertedEmbedding.executionProviderUsed,
+                )
+                val cosine = PipelineDiagnosticsHelper.computeCosineSimilarity(
+                    rawEmbedding.embedding,
+                    convertedEmbedding.embedding,
+                )
+                com.example.domain.model.PipelineDiagnostics(
+                    sourceAlignment = srcAlignStats,
+                    targetAlignment = tgtAlignStats,
+                    arcFaceStats = arcStats,
+                    crossFaceStats = crossStats,
+                    arcFaceToCrossFaceCosine = cosine,
+                    ghostRawStats = swapOutput.rawTensorStats,
+                    targetResolution = "${targetBitmap.width}×${targetBitmap.height}",
+                    outputResolution = "${blended.width}×${blended.height}",
+                    colorHarmonizationEnabled = settings.enableColorHarmonization,
+                    featherStrength = settings.blendFeatherStrength,
+                )
+            } else {
+                null
+            }
+            val diagnosticPreviews = if (captureDiagnostics) {
+                diagFinalBlend = PipelineDiagnosticsHelper.downscaleForPreview(blended, maxSide = 512)
+                transferDiagPreviews = true
+                InMemoryDiagnosticPreviews(
+                    sourceCrop112 = diagSourceCrop,
+                    targetCrop256 = diagTargetCrop,
+                    sourceAlignmentOverlay = diagSourceOverlay,
+                    targetAlignmentOverlay = diagTargetOverlay,
+                    rawGhost256 = diagRawGhost,
+                    finalBlendPreview = diagFinalBlend,
+                )
+            } else {
+                null
+            }
+
             AppResult.Success(
                 FaceSwapPipelineOutput(
                     blendedFullResBitmap = blended,
@@ -297,6 +418,8 @@ class FaceSwapPipeline(
                         convertedEmbedding.usedCpuFallback,
                     rawSwappedFace256 = rawSwapCopyForInspection,
                     telemetry = telemetry,
+                    diagnostics = diagnostics,
+                    diagnosticPreviews = diagnosticPreviews,
                 ),
             )
         } catch (ce: CancellationException) {
@@ -314,6 +437,14 @@ class FaceSwapPipeline(
             // Hapus vektor embedding dari RAM segera (tanpa penyimpanan permanen!)
             rawEmbedding?.wipe()
             convertedEmbedding?.wipe()
+            if (!transferDiagPreviews) {
+                diagSourceCrop?.recycle()
+                diagTargetCrop?.recycle()
+                diagSourceOverlay?.recycle()
+                diagTargetOverlay?.recycle()
+                diagRawGhost?.recycle()
+                diagFinalBlend?.recycle()
+            }
             if (harmonizedFace !== swappedFace256) harmonizedFace?.recycle()
             swappedFace256?.recycle()
             sourceAligned112?.recycle()
@@ -321,34 +452,53 @@ class FaceSwapPipeline(
         }
     }
 
-    private suspend fun resolveLandmarks(
+    private data class ResolvedLandmarks(
+        val landmarks: NormalizedLandmarks,
+        val sourceLabel: String,
+        val fallbackTriggered: Boolean,
+    )
+
+    private suspend fun resolveLandmarksWithSource(
         bitmap: Bitmap,
         box: FaceBox,
         provider: ExecutionProvider,
-    ): AppResult<FaceLandmarks> {
+    ): AppResult<ResolvedLandmarks> {
         val detailed = faceAlignmentEngine.detectDetailedLandmarks(bitmap, box, provider)
         if (detailed is AppResult.Success) {
-            return AppResult.Success(detailed.data.fivePointLandmarks)
+            return AppResult.Success(
+                ResolvedLandmarks(
+                    landmarks = NormalizedLandmarks(detailed.data.fivePointLandmarks),
+                    sourceLabel = "2DFAN4_68PT",
+                    fallbackTriggered = false,
+                ),
+            )
         }
         val yuNetFive = box.landmarks
-        if (yuNetFive != null) return AppResult.Success(yuNetFive)
-        return faceAlignmentEngine.detectLandmarks(bitmap, box, provider)
+        if (yuNetFive != null) {
+            return AppResult.Success(
+                ResolvedLandmarks(
+                    landmarks = NormalizedLandmarks(yuNetFive),
+                    sourceLabel = "YUNET_5PT_FALLBACK",
+                    fallbackTriggered = true,
+                ),
+            )
+        }
+        return when (val res = faceAlignmentEngine.detectLandmarks(bitmap, box, provider)) {
+            is AppResult.Success -> AppResult.Success(
+                ResolvedLandmarks(
+                    landmarks = NormalizedLandmarks(res.data),
+                    sourceLabel = "ALIGN_ENGINE_5PT",
+                    fallbackTriggered = true,
+                ),
+            )
+            is AppResult.Failure -> res
+        }
     }
 
     /**
-     * Memastikan koordinat landmark selalu dalam ruang piksel gambar asli saat estimasi matriks affine.
+     * Mengonversi landmark ternormalisasi secara eksplisit menjadi koordinat piksel gambar asli
+     * tanpa heuristik rentang nilai dan mempertahankan titik yang sedikit di luar batas gambar.
      */
-    internal fun toPixelLandmarks(lm: FaceLandmarks, width: Int, height: Int): FaceLandmarks {
-        val alreadyNormalized = lm.asList().all { it.x in 0f..1.05f && it.y in 0f..1.05f }
-        if (!alreadyNormalized) return lm
-        val w = width.toFloat()
-        val h = height.toFloat()
-        return FaceLandmarks(
-            leftEye = lm.leftEye.copy(x = lm.leftEye.x * w, y = lm.leftEye.y * h),
-            rightEye = lm.rightEye.copy(x = lm.rightEye.x * w, y = lm.rightEye.y * h),
-            noseTip = lm.noseTip.copy(x = lm.noseTip.x * w, y = lm.noseTip.y * h),
-            mouthLeft = lm.mouthLeft.copy(x = lm.mouthLeft.x * w, y = lm.mouthLeft.y * h),
-            mouthRight = lm.mouthRight.copy(x = lm.mouthRight.x * w, y = lm.mouthRight.y * h),
-        )
-    }
+    internal fun toPixelLandmarks(lm: NormalizedLandmarks, width: Int, height: Int): PixelLandmarks =
+        lm.toPixelLandmarks(width, height)
 }

@@ -122,6 +122,7 @@ fun SwapMeApp(
             saveResultToGalleryUseCase = container.saveResultToGalleryUseCase,
             swapRepository = container.swapRepository,
             settingsRepository = container.settingsRepository,
+            diagnosticStore = container.diagnosticStore,
         )
     }
     val modelsViewModel = remember {
@@ -306,9 +307,12 @@ fun SwapMeApp(
                             onSaveGallery = resultViewModel::saveToGallery,
                             onOpenModels = { navigateTopLevel(SwapMeRoutes.MODELS) },
                             onNewSwap = {
+                                resultViewModel.clearDiagnostics()
                                 homeViewModel.resetPhotos()
                                 navController.popBackStack(SwapMeRoutes.HOME, inclusive = false)
                             },
+                            diagnosticPreviewsProvider = resultViewModel::getDiagnosticPreviews,
+                            onClearDiagnostics = resultViewModel::clearDiagnostics,
                         )
                     }
 

@@ -168,11 +168,12 @@ class Stage2ADetectionAndAlignmentTest {
         assertEquals(420f / 640f, face.bottom, 0.01f)
 
         val lm = face.landmarks!!
-        // Pastikan pemetaan YuNet [RightEye, LeftEye] -> canonical [leftEye, rightEye] akurat
-        assertEquals(288f / 640f, lm.rightEye.x, 0.01f)
-        assertEquals(352f / 640f, lm.leftEye.x, 0.01f)
+        // Pemetaan OpenCV YuNet (perspektif subjek [RightEye, LeftEye]) -> kanonik gambar [leftEye, rightEye]
+        assertEquals(288f / 640f, lm.leftEye.x, 0.01f)
+        assertEquals(352f / 640f, lm.rightEye.x, 0.01f)
         assertEquals(320f / 640f, lm.noseTip.x, 0.01f)
-        assertTrue(lm.mouthRight.x < lm.mouthLeft.x)
+        assertTrue(lm.leftEye.x < lm.rightEye.x)
+        assertTrue(lm.mouthLeft.x < lm.mouthRight.x)
     }
 
     @Test
@@ -298,22 +299,23 @@ class Stage2ADetectionAndAlignmentTest {
         val transform = YuNetLetterboxTransform.compute(80, 120)
         val det = YuNetDecoder.decode(outputs, transform, confidenceThreshold = 0.6f)
         val lm = (det as AppResult.Success).data.single().landmarks!!
-        assertTrue(lm.rightEye.y < lm.leftEye.y)
+        assertTrue(lm.leftEye.y < lm.rightEye.y)
     }
 
     @Test
     fun fan2D4DecodeHeatmaps_extracts68AndCanonical5Landmarks() {
         val heatmaps = FloatArray(Fan2D4Decoder.EXPECTED_OUTPUT_ELEMENTS)
         val channelStride = Fan2D4Decoder.HEATMAP_SIZE * Fan2D4Decoder.HEATMAP_SIZE
-        // Set titik mata kiri (36..41) sekitar (44, 24), mata kanan (42..47) sekitar (20, 24),
-        // hidung (30) di (32, 34), mulut kiri (48) di (42, 46), mulut kanan (54) di (22, 46)
+        // Standar iBUG-68 (perspektif gambar):
+        // mata kiri gambar (36..41) sekitar (20, 24), mata kanan gambar (42..47) sekitar (44, 24),
+        // hidung (30) di (32, 34), mulut kiri gambar (48) di (22, 46), mulut kanan gambar (54) di (42, 46)
         for (k in 0 until Fan2D4Decoder.NUM_LANDMARKS) {
             val (px, py) = when (k) {
-                in 36..41 -> 44 to 24
-                in 42..47 -> 20 to 24
+                in 36..41 -> 20 to 24
+                in 42..47 -> 44 to 24
                 30 -> 32 to 34
-                48 -> 42 to 46
-                54 -> 22 to 46
+                48 -> 22 to 46
+                54 -> 42 to 46
                 else -> 32 to 32
             }
             heatmaps[k * channelStride + py * 64 + px] = 10f
@@ -326,8 +328,8 @@ class Stage2ADetectionAndAlignmentTest {
         assertTrue(res is AppResult.Success)
         val detailed = (res as AppResult.Success).data
         assertEquals(68, detailed.landmarks68.size)
-        assertTrue(detailed.fivePointLandmarks.leftEye.x > detailed.fivePointLandmarks.rightEye.x)
-        assertTrue(detailed.fivePointLandmarks.mouthLeft.x > detailed.fivePointLandmarks.mouthRight.x)
+        assertTrue(detailed.fivePointLandmarks.leftEye.x < detailed.fivePointLandmarks.rightEye.x)
+        assertTrue(detailed.fivePointLandmarks.mouthLeft.x < detailed.fivePointLandmarks.mouthRight.x)
         assertTrue(detailed.fivePointLandmarks.noseTip.y > detailed.fivePointLandmarks.leftEye.y)
         assertTrue(detailed.fivePointLandmarks.noseTip.y < detailed.fivePointLandmarks.mouthLeft.y)
     }

@@ -44,6 +44,56 @@ data class PipelineTelemetry(
     val sessionsClosedCleanly: Boolean = true,
 )
 
+data class VectorDiagnosticStats(
+    val status: String,
+    val dimension: Int,
+    val allFinite: Boolean,
+    val allZero: Boolean,
+    val rawL2Norm: Float? = null,
+    val outputL2Norm: Float = 0f,
+    val minVal: Float = 0f,
+    val maxVal: Float = 0f,
+    val meanAbsVal: Float = 0f,
+    val provider: ExecutionProvider? = null,
+)
+
+data class AlignmentDiagnosticStats(
+    val roleLabel: String,
+    val landmarkSource: String,
+    val templateName: String,
+    val outputSize: Int,
+    val rotationDegrees: Float,
+    val scale: Float,
+    val eyeOrderImageLeftToRight: Boolean,
+    val mouthOrderImageLeftToRight: Boolean,
+    val usedNormalizedScaling: Boolean,
+    val fallbackTriggered: Boolean,
+)
+
+data class TensorPixelDiagnosticStats(
+    val elementCount: Int,
+    val allFinite: Boolean,
+    val minVal: Float,
+    val maxVal: Float,
+    val meanVal: Float,
+    val nonZeroRatio: Float,
+    val assumedChannelOrder: String = "RGB",
+    val assumedNormalization: String = "[-1, 1]",
+)
+
+data class PipelineDiagnostics(
+    val sourceAlignment: AlignmentDiagnosticStats? = null,
+    val targetAlignment: AlignmentDiagnosticStats? = null,
+    val arcFaceStats: VectorDiagnosticStats? = null,
+    val crossFaceStats: VectorDiagnosticStats? = null,
+    val arcFaceToCrossFaceCosine: Float? = null,
+    val ghostRawStats: TensorPixelDiagnosticStats? = null,
+    val targetResolution: String = "",
+    val outputResolution: String = "",
+    val colorHarmonizationEnabled: Boolean = false,
+    val featherStrength: Float = 0f,
+)
+
 data class SwapResult(
     val id: String,
     val beforePath: String,
@@ -57,4 +107,5 @@ data class SwapResult(
     val createdAtEpochMs: Long,
     val rawSwapPath: String? = null,
     val telemetry: PipelineTelemetry? = null,
+    val diagnostics: PipelineDiagnostics? = null,
 )

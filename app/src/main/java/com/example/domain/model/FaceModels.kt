@@ -41,6 +41,53 @@ data class FaceLandmarks(
 }
 
 /**
+ * Landmark 5-titik yang secara eksplisit berada pada ruang koordinat ternormalisasi
+ * relatif terhadap lebar/tinggi gambar asli (nominal 0f..1f).
+ * Titik yang sedikit berada di luar batas gambar (mis. -0.02f atau 1.08f) tetap dipertahankan
+ * saat konversi ke ruang piksel agar estimasi affine tidak terdistorsi.
+ */
+data class NormalizedLandmarks(
+    val value: FaceLandmarks,
+) {
+    fun toPixelLandmarks(width: Int, height: Int): PixelLandmarks {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        return PixelLandmarks(
+            FaceLandmarks(
+                leftEye = Point2D(value.leftEye.x * w, value.leftEye.y * h),
+                rightEye = Point2D(value.rightEye.x * w, value.rightEye.y * h),
+                noseTip = Point2D(value.noseTip.x * w, value.noseTip.y * h),
+                mouthLeft = Point2D(value.mouthLeft.x * w, value.mouthLeft.y * h),
+                mouthRight = Point2D(value.mouthRight.x * w, value.mouthRight.y * h),
+            ),
+        )
+    }
+}
+
+/**
+ * Landmark 5-titik yang secara eksplisit berada pada ruang koordinat piksel gambar asli.
+ * Clipping ke batas gambar hanya dilakukan secara eksplisit melalui [clippedToImage]
+ * saat diperlukan untuk operasi crop/ROI.
+ */
+data class PixelLandmarks(
+    val value: FaceLandmarks,
+) {
+    fun clippedToImage(width: Int, height: Int): PixelLandmarks {
+        val maxX = (width - 1).coerceAtLeast(0).toFloat()
+        val maxY = (height - 1).coerceAtLeast(0).toFloat()
+        return PixelLandmarks(
+            FaceLandmarks(
+                leftEye = Point2D(value.leftEye.x.coerceIn(0f, maxX), value.leftEye.y.coerceIn(0f, maxY)),
+                rightEye = Point2D(value.rightEye.x.coerceIn(0f, maxX), value.rightEye.y.coerceIn(0f, maxY)),
+                noseTip = Point2D(value.noseTip.x.coerceIn(0f, maxX), value.noseTip.y.coerceIn(0f, maxY)),
+                mouthLeft = Point2D(value.mouthLeft.x.coerceIn(0f, maxX), value.mouthLeft.y.coerceIn(0f, maxY)),
+                mouthRight = Point2D(value.mouthRight.x.coerceIn(0f, maxX), value.mouthRight.y.coerceIn(0f, maxY)),
+            ),
+        )
+    }
+}
+
+/**
  * Hasil ekstraksi 68 landmark (2DFAN4) yang dipetakan kembali ke koordinat gambar asli ter-normalisasi (0f..1f),
  * beserta 5 titik kanonik yang diturunkan dari titik mata, hidung, dan sudut mulut.
  */

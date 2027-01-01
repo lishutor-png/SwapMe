@@ -189,6 +189,7 @@ open class GhostFaceSwapEngine(
                                         reason = "Output tensor GHOST 3 256 bukan float32.",
                                     ),
                                 )
+                            val rawStats = PipelineDiagnosticsHelper.computeTensorPixelStats(rawOut)
                             val decoded = GhostModelAdapter.decodeGhostOutputToBitmap(rawOut)
                             if (decoded is AppResult.Failure) return decoded
                             AppResult.Success(
@@ -196,6 +197,7 @@ open class GhostFaceSwapEngine(
                                     swappedFaceBitmap = (decoded as AppResult.Success).data,
                                     executionProviderUsed = selection.providerUsed,
                                     usedCpuFallback = selection.usedCpuFallback,
+                                    rawTensorStats = rawStats,
                                 ),
                             )
                         }

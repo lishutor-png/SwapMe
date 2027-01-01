@@ -237,14 +237,19 @@ fun ModelsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "Laporan Validasi ONNX Asli (Stage 2B.1)",
+                                text = "Laporan Validasi ONNX Asli (Stage 2B.4)",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             uiState.realValidationReport.forEach { entry ->
                                 val ok = entry.stage == com.example.ai.RealModelValidationStage.REAL_INFERENCE_SUCCESS
+                                val unpinned = entry.hashStatus == "UNPINNED"
                                 Surface(
-                                    color = if (ok) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
+                                    color = when {
+                                        !ok -> MaterialTheme.colorScheme.errorContainer
+                                        unpinned -> MaterialTheme.colorScheme.tertiaryContainer
+                                        else -> MaterialTheme.colorScheme.secondaryContainer
+                                    },
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -255,10 +260,39 @@ fun ModelsScreen(
                                         Text(
                                             text = "${entry.fileName} — ${entry.stage.label}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                            color = when {
+                                                !ok -> MaterialTheme.colorScheme.error
+                                                unpinned -> MaterialTheme.colorScheme.tertiary
+                                                else -> MaterialTheme.colorScheme.secondary
+                                            },
                                         )
                                         Text(
-                                            text = "SHA: ${entry.hashStatus} · Opset: ${entry.detectedOpset ?: "-"} · Provider: ${entry.providerUsed?.name ?: "-"} (fallback=${entry.usedCpuFallback})",
+                                            text = "File: ${if (entry.fileFound) "Ditemukan" else "Tidak ditemukan"} · Ukuran: ${entry.fileSizeBytes?.let { String.format(java.util.Locale.US, "%d B (%.2f MB)", it, it / (1024.0 * 1024.0)) } ?: "-"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        Text(
+                                            text = "SHA-256 aktual: ${entry.computedSha256 ?: "-"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        Text(
+                                            text = "SHA-256 manifest: ${entry.expectedSha256 ?: "UNPINNED (null)"} · Status hash: ${entry.hashStatus}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (unpinned) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        Text(
+                                            text = "Tensor IN aktual: ${entry.actualInputsSummary}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "Tensor OUT aktual: ${entry.actualOutputsSummary}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "Session ONNX: ${if (entry.sessionCreated) "Dibuat" else "Gagal/Belum"} · Opset: ${entry.detectedOpset ?: "-"} · Provider: ${entry.providerUsed?.name ?: "-"} (fallback=${entry.usedCpuFallback})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
@@ -485,6 +519,12 @@ private fun ModelSlotCard(
                     text = "SHA-256 resmi: ${validation.spec.expectedSha256.take(24)}…",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = "SHA-256 manifest: UNPINNED (integritas belum terverifikasi)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
             if (validation.computedSha256 != null) {

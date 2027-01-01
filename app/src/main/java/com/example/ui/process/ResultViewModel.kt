@@ -33,6 +33,7 @@ data class ResultUiState(
     val galleryMessage: String? = null,
     val lastRequest: SwapRequest? = null,
     val settings: InferenceSettings = InferenceSettings(),
+    val diagnosticPreviewsAvailable: Boolean = false,
 )
 
 class ResultViewModel(
@@ -40,6 +41,7 @@ class ResultViewModel(
     private val saveResultToGalleryUseCase: SaveResultToGalleryUseCase,
     private val swapRepository: SwapRepository,
     private val settingsRepository: SettingsRepository,
+    private val diagnosticStore: com.example.ai.InMemoryDiagnosticStore? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ResultUiState())
@@ -58,12 +60,14 @@ class ResultViewModel(
     fun loadLastResult(item: LastResultItem) {
         activeJob?.cancel()
         activeJob = null
+        diagnosticStore?.clear()
         _uiState.update {
             it.copy(
                 isProcessing = false,
                 progress = SwapProgress(SwapStage.COMPLETED),
                 error = null,
                 galleryMessage = null,
+                diagnosticPreviewsAvailable = false,
                 result = SwapResult(
                     id = item.id,
                     beforePath = item.beforeImagePath,
@@ -104,6 +108,7 @@ class ResultViewModel(
                     error = null,
                     galleryMessage = null,
                     lastRequest = request,
+                    diagnosticPreviewsAvailable = false,
                 )
             }
 
@@ -114,12 +119,22 @@ class ResultViewModel(
                     }
                     is SwapPipelineEvent.Completed -> {
                         _uiState.update {
-                            it.copy(isProcessing = false, result = event.result, error = null)
+                            it.copy(
+                                isProcessing = false,
+                                result = event.result,
+                                error = null,
+                                diagnosticPreviewsAvailable = diagnosticStore?.get() != null,
+                            )
                         }
                     }
                     is SwapPipelineEvent.Failed -> {
+                        diagnosticStore?.clear()
                         _uiState.update {
-                            it.copy(isProcessing = false, error = event.error)
+                            it.copy(
+                                isProcessing = false,
+                                error = event.error,
+                                diagnosticPreviewsAvailable = false,
+                            )
                         }
                     }
                 }
@@ -135,6 +150,7 @@ class ResultViewModel(
     fun cancelProcessing() {
         activeJob?.cancel()
         activeJob = null
+        diagnosticStore?.clear()
         viewModelScope.launch {
             swapRepository.cleanupTemporaryFiles()
             _uiState.update {
@@ -142,6 +158,7 @@ class ResultViewModel(
                     isProcessing = false,
                     progress = SwapProgress(SwapStage.IDLE),
                     error = SwapMeError.Cancelled(),
+                    diagnosticPreviewsAvailable = false,
                 )
             }
         }
@@ -175,5 +192,17 @@ class ResultViewModel(
 
     fun clearGalleryMessage() {
         _uiState.update { it.copy(galleryMessage = null) }
+    }
+
+    fun getDiagnosticPreviews(): com.example.ai.InMemoryDiagnosticPreviews? = diagnosticStore?.get()
+
+    fun clearDiagnostics() {
+        diagnosticStore?.clear()
+        _uiState.update { it.copy(diagnosticPreviewsAvailable = false) }
+    }
+
+    override fun onCleared() {
+        diagnosticStore?.clear()
+        super.onCleared()
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +96,8 @@ fun ResultScreen(
     onSaveGallery: (OutputFormat) -> Unit,
     onOpenModels: () -> Unit,
     onNewSwap: () -> Unit = onBack,
+    diagnosticPreviewsProvider: () -> com.example.ai.InMemoryDiagnosticPreviews? = { null },
+    onClearDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -597,6 +601,153 @@ fun ResultScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            result.diagnostics?.let { diag ->
+                                                var showDiagnosticPreviews by remember { mutableStateOf(false) }
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "Diagnostik Akurasi Identitas (RAM, tanpa simpan embedding)",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                )
+                                                diag.sourceAlignment?.let { s ->
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "Source Align: %s · %s (%dpx) · rot=%.1f° · scale=%.2f · eyeL<R=%s · mouthL<R=%s%s",
+                                                            s.landmarkSource,
+                                                            s.templateName,
+                                                            s.outputSize,
+                                                            s.rotationDegrees,
+                                                            s.scale,
+                                                            s.eyeOrderImageLeftToRight,
+                                                            s.mouthOrderImageLeftToRight,
+                                                            if (s.fallbackTriggered) " [FALLBACK]" else "",
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (!s.eyeOrderImageLeftToRight || kotlin.math.abs(s.rotationDegrees) > 90f) {
+                                                            MaterialTheme.colorScheme.error
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                }
+                                                diag.targetAlignment?.let { t ->
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "Target Align: %s · %s (%dpx) · rot=%.1f° · scale=%.2f · eyeL<R=%s · mouthL<R=%s%s",
+                                                            t.landmarkSource,
+                                                            t.templateName,
+                                                            t.outputSize,
+                                                            t.rotationDegrees,
+                                                            t.scale,
+                                                            t.eyeOrderImageLeftToRight,
+                                                            t.mouthOrderImageLeftToRight,
+                                                            if (t.fallbackTriggered) " [FALLBACK]" else "",
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (!t.eyeOrderImageLeftToRight || kotlin.math.abs(t.rotationDegrees) > 90f) {
+                                                            MaterialTheme.colorScheme.error
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                }
+                                                diag.arcFaceStats?.let { a ->
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "ArcFace: %s · dim=%d · finite=%s · zero=%s · rawNorm=%s · outNorm=%.3f",
+                                                            a.status,
+                                                            a.dimension,
+                                                            a.allFinite,
+                                                            a.allZero,
+                                                            a.rawL2Norm?.let { String.format(Locale.US, "%.3f", it) } ?: "-",
+                                                            a.outputL2Norm,
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                diag.crossFaceStats?.let { c ->
+                                                    val cosStr = diag.arcFaceToCrossFaceCosine?.let {
+                                                        String.format(Locale.US, "%.3f", it)
+                                                    } ?: "-"
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "CrossFace: %s · dim=%d · finite=%s · zero=%s · rawNorm=%s · outNorm=%.3f · cos(A,C)=%s (ruang berbeda)",
+                                                            c.status,
+                                                            c.dimension,
+                                                            c.allFinite,
+                                                            c.allZero,
+                                                            c.rawL2Norm?.let { String.format(Locale.US, "%.3f", it) } ?: "-",
+                                                            c.outputL2Norm,
+                                                            cosStr,
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "GHOST Input Emb (CrossFace out): range=[%.4f, %.4f] · mean|v|=%.4f · L2=%.3f",
+                                                            c.minVal,
+                                                            c.maxVal,
+                                                            c.meanAbsVal,
+                                                            c.outputL2Norm,
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                diag.ghostRawStats?.let { g ->
+                                                    Text(
+                                                        text = String.format(
+                                                            Locale.US,
+                                                            "GHOST Raw: n=%d · finite=%s · range=[%.2f, %.2f] · mean=%.2f · nonZero=%.1f%%",
+                                                            g.elementCount,
+                                                            g.allFinite,
+                                                            g.minVal,
+                                                            g.maxVal,
+                                                            g.meanVal,
+                                                            g.nonZeroRatio * 100f,
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "Compositing: ${diag.targetResolution} → ${diag.outputResolution} · colorHarm=${diag.colorHarmonizationEnabled} · feather=${String.format(Locale.US, "%.2f", diag.featherStrength)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                if (uiState.diagnosticPreviewsAvailable) {
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    OutlinedButton(
+                                                        onClick = { showDiagnosticPreviews = true },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .testTag("open_diagnostic_previews_button"),
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                                    ) {
+                                                        Text("Lihat Preview Diagnostik (RAM)")
+                                                    }
+                                                }
+                                                if (showDiagnosticPreviews) {
+                                                    DiagnosticPreviewDialog(
+                                                        previews = diagnosticPreviewsProvider(),
+                                                        onClear = {
+                                                            onClearDiagnostics()
+                                                            showDiagnosticPreviews = false
+                                                        },
+                                                        onDismiss = { showDiagnosticPreviews = false },
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -762,6 +913,116 @@ private fun ZoomInspectionDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticPreviewDialog(
+    previews: com.example.ai.InMemoryDiagnosticPreviews?,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val entries = remember(previews) {
+        buildList {
+            previews?.sourceCrop112?.takeIf { !it.isRecycled }?.let { add("Source Crop 112" to it) }
+            previews?.targetCrop256?.takeIf { !it.isRecycled }?.let { add("Target Crop 256" to it) }
+            previews?.sourceAlignmentOverlay?.takeIf { !it.isRecycled }?.let { add("Align Source" to it) }
+            previews?.targetAlignmentOverlay?.takeIf { !it.isRecycled }?.let { add("Align Target" to it) }
+            previews?.rawGhost256?.takeIf { !it.isRecycled }?.let { add("GHOST 256 Raw" to it) }
+            previews?.finalBlendPreview?.takeIf { !it.isRecycled }?.let { add("Final Blend" to it) }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Preview Diagnostik (RAM)",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("close_diagnostic_dialog_button"),
+                    ) {
+                        Text("Tutup")
+                    }
+                }
+                Text(
+                    text = "Hanya disimpan sementara di RAM. Tidak ada vektor embedding yang disimpan ke file/database.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (entries.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Preview diagnostik tidak tersedia atau sudah dibersihkan dari RAM.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(entries.size) { idx ->
+                            val (label, bitmap) = entries[idx]
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "$label (${bitmap.width}×${bitmap.height})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium),
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = onClear,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("clear_diagnostic_ram_button"),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Bersihkan dari RAM")
+                }
             }
         }
     }

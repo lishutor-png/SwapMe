@@ -35,6 +35,7 @@ data class RealModelValidationEntry(
     val fileFound: Boolean = false,
     val fileSizeBytes: Long? = null,
     val computedSha256: String? = null,
+    val expectedSha256: String? = null,
     val hashStatus: String = "-",
     val detectedOpset: Int? = null,
     val actualInputsSummary: String = "-",
@@ -85,6 +86,7 @@ class RealModelValidator(
         preferredProvider: ExecutionProvider = ExecutionProvider.CPU_XNNPACK,
     ): RealModelValidationEntry {
         val ramBefore = currentHeapUsedMb()
+        val expectedHash = spec.expectedSha256?.takeIf { it.isNotBlank() }
         val file = modelManager.getInstalledModelPath(spec.id)?.let { File(it) }
         if (file == null || !file.exists() || !file.isFile) {
             return RealModelValidationEntry(
@@ -93,6 +95,8 @@ class RealModelValidator(
                 fileName = spec.fileName,
                 stage = RealModelValidationStage.MODEL_VALIDATION_FAILED,
                 fileFound = false,
+                expectedSha256 = expectedHash,
+                hashStatus = if (expectedHash == null) "UNPINNED" else "MISSING_FILE",
                 providerRequested = preferredProvider,
                 ramBeforeMb = ramBefore,
                 detail = "MODEL_NOT_INSTALLED: file ${spec.fileName} tidak ditemukan di penyimpanan lokal.",
@@ -109,17 +113,19 @@ class RealModelValidator(
                 stage = RealModelValidationStage.MODEL_VALIDATION_FAILED,
                 fileFound = true,
                 fileSizeBytes = fileSize,
+                expectedSha256 = expectedHash,
+                hashStatus = if (expectedHash == null) "UNPINNED" else "NOT_CHECKED",
                 providerRequested = preferredProvider,
                 ramBeforeMb = ramBefore,
                 detail = "Ukuran file tidak memenuhi batas minimal ($fileSize < ${spec.minSizeBytes} byte).",
             )
         }
 
-        // Tahap 2: SHA-256 (jujur jika manifest null)
+        // Tahap 2: SHA-256 (jujur jika manifest null -> UNPINNED)
         val sha256 = modelManager.computeSha256(file)
         val hashStatus: String
-        if (!spec.expectedSha256.isNullOrBlank()) {
-            if (!sha256.equals(spec.expectedSha256, ignoreCase = true)) {
+        if (expectedHash != null) {
+            if (!sha256.equals(expectedHash, ignoreCase = true)) {
                 return RealModelValidationEntry(
                     modelId = spec.id,
                     displayName = spec.displayName,
@@ -128,15 +134,16 @@ class RealModelValidator(
                     fileFound = true,
                     fileSizeBytes = fileSize,
                     computedSha256 = sha256,
+                    expectedSha256 = expectedHash,
                     hashStatus = "MISMATCH",
                     providerRequested = preferredProvider,
                     ramBeforeMb = ramBefore,
                     detail = "SHA-256 tidak cocok dengan manifest.",
                 )
             }
-            hashStatus = "PINNED_VERIFIED"
+            hashStatus = "MATCH"
         } else {
-            hashStatus = "UNPINNED_LOCAL_ONLY"
+            hashStatus = "UNPINNED"
         }
 
         // Tahap 3: Opset header check
@@ -152,6 +159,7 @@ class RealModelValidator(
                     fileFound = true,
                     fileSizeBytes = fileSize,
                     computedSha256 = sha256,
+                    expectedSha256 = expectedHash,
                     hashStatus = hashStatus,
                     detectedOpset = detectedOpset,
                     providerRequested = preferredProvider,
@@ -191,12 +199,8 @@ class RealModelValidator(
                 val inSummary = actualInShapes.entries.joinToString {
                     "${it.key}:${it.value}(${actualInTypes[it.key] ?: "?"})"
                 }
-                val outSummary = if (actualOutShapes.size <= 4) {
-                    actualOutShapes.entries.joinToString {
-                        "${it.key}:${it.value}(${actualOutTypes[it.key] ?: "?"})"
-                    }
-                } else {
-                    "${actualOutShapes.size} tensor (${actualOutShapes.keys.take(3).joinToString()}…)"
+                val outSummary = actualOutShapes.entries.joinToString {
+                    "${it.key}:${it.value}(${actualOutTypes[it.key] ?: "?"})"
                 }
 
                 // Hentikan bila kontrak tensor berbeda — jangan memaksakan inferensi
@@ -216,6 +220,7 @@ class RealModelValidator(
                         fileFound = true,
                         fileSizeBytes = fileSize,
                         computedSha256 = sha256,
+                        expectedSha256 = expectedHash,
                         hashStatus = hashStatus,
                         detectedOpset = detectedOpset,
                         actualInputsSummary = inSummary,
@@ -297,6 +302,7 @@ class RealModelValidator(
                             fileFound = true,
                             fileSizeBytes = fileSize,
                             computedSha256 = sha256,
+                            expectedSha256 = expectedHash,
                             hashStatus = hashStatus,
                             detectedOpset = detectedOpset,
                             actualInputsSummary = inSummary,
@@ -314,7 +320,11 @@ class RealModelValidator(
                             loadTimeMs = loadMs,
                             inferenceTimeMs = inferMs,
                             detail = if (allFinite) {
-                                val hashWarn = if (hashStatus == "UNPINNED_LOCAL_ONLY") " (SHA-256 manifest belum dikunci)." else "."
+                                val hashWarn = if (hashStatus == "UNPINNED") {
+                                    " (UNPINNED — integritas hash belum terverifikasi terhadap manifest)."
+                                } else {
+                                    "."
+                                }
                                 "Inferensi ONNX asli sukses, seluruh output finite & sesuai dimensi$hashWarn"
                             } else {
                                 invalidDetail
@@ -338,6 +348,7 @@ class RealModelValidator(
                 fileFound = true,
                 fileSizeBytes = fileSize,
                 computedSha256 = sha256,
+                expectedSha256 = expectedHash,
                 hashStatus = hashStatus,
                 detectedOpset = detectedOpset,
                 sessionCreated = sessionCreated,
@@ -362,6 +373,7 @@ class RealModelValidator(
                 fileFound = true,
                 fileSizeBytes = fileSize,
                 computedSha256 = sha256,
+                expectedSha256 = expectedHash,
                 hashStatus = hashStatus,
                 detectedOpset = detectedOpset,
                 sessionCreated = sessionCreated,

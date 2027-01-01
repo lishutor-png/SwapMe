@@ -78,6 +78,7 @@ data class FaceSwapOutput(
     val swappedFaceBitmap: Bitmap,
     val executionProviderUsed: ExecutionProvider,
     val usedCpuFallback: Boolean,
+    val rawTensorStats: com.example.domain.model.TensorPixelDiagnosticStats? = null,
 )
 
 /**

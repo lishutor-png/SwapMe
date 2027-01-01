@@ -70,8 +70,11 @@ data class YuNetLetterboxTransform(
  * - Decoding anchor (row r, col c, stride s):
  *   cx = (c + bbox[0]) * s, cy = (r + bbox[1]) * s,
  *   w = exp(bbox[2]) * s, h = exp(bbox[3]) * s.
- * - Urutan 5 keypoint YuNet: RightEye(0), LeftEye(1), NoseTip(2), RightMouth(3), LeftMouth(4).
- *   Dipetakan ke urutan kanonik SwapMe (FaceLandmarks): leftEye, rightEye, noseTip, mouthLeft, mouthRight.
+ * - Urutan 5 keypoint OpenCV YuNet (perspektif subjek):
+ *   RightEye subjek / kiri gambar (0), LeftEye subjek / kanan gambar (1), NoseTip (2),
+ *   RightMouth subjek / kiri gambar (3), LeftMouth subjek / kanan gambar (4).
+ *   Dipetakan ke urutan kanonik SwapMe (perspektif gambar, selaras ARCFACE_112_V1/V2):
+ *   leftEye (kiri gambar), rightEye (kanan gambar), noseTip, mouthLeft (kiri gambar), mouthRight (kanan gambar).
  */
 object YuNetDecoder {
     const val MODEL_ARCHITECTURE = "YuNet-2023mar (MIT)"
@@ -243,11 +246,16 @@ object YuNetDecoder {
                     val y2 = cy + h / 2f
 
                     val kIdx = idx * 10
-                    val rightEyeRaw = transform.toNormalizedPoint((c + kps[kIdx]) * stride, (r + kps[kIdx + 1]) * stride)
-                    val leftEyeRaw = transform.toNormalizedPoint((c + kps[kIdx + 2]) * stride, (r + kps[kIdx + 3]) * stride)
+                    // OpenCV YuNet memakai perspektif subjek:
+                    // kps[0,1] = right eye subjek (KIRI gambar, x lebih kecil) -> canonical leftEye
+                    // kps[2,3] = left eye subjek  (KANAN gambar, x lebih besar) -> canonical rightEye
+                    // kps[6,7] = right mouth subjek (KIRI gambar, x lebih kecil) -> canonical mouthLeft
+                    // kps[8,9] = left mouth subjek  (KANAN gambar, x lebih besar) -> canonical mouthRight
+                    val leftEyeImage = transform.toNormalizedPoint((c + kps[kIdx]) * stride, (r + kps[kIdx + 1]) * stride)
+                    val rightEyeImage = transform.toNormalizedPoint((c + kps[kIdx + 2]) * stride, (r + kps[kIdx + 3]) * stride)
                     val noseRaw = transform.toNormalizedPoint((c + kps[kIdx + 4]) * stride, (r + kps[kIdx + 5]) * stride)
-                    val rightMouthRaw = transform.toNormalizedPoint((c + kps[kIdx + 6]) * stride, (r + kps[kIdx + 7]) * stride)
-                    val leftMouthRaw = transform.toNormalizedPoint((c + kps[kIdx + 8]) * stride, (r + kps[kIdx + 9]) * stride)
+                    val mouthLeftImage = transform.toNormalizedPoint((c + kps[kIdx + 6]) * stride, (r + kps[kIdx + 7]) * stride)
+                    val mouthRightImage = transform.toNormalizedPoint((c + kps[kIdx + 8]) * stride, (r + kps[kIdx + 9]) * stride)
 
                     val tl = transform.toNormalizedPoint(x1, y1)
                     val br = transform.toNormalizedPoint(x2, y2)
@@ -265,11 +273,11 @@ object YuNetDecoder {
                             normRight = br.x,
                             normBottom = br.y,
                             landmarks = FaceLandmarks(
-                                leftEye = leftEyeRaw,
-                                rightEye = rightEyeRaw,
+                                leftEye = leftEyeImage,
+                                rightEye = rightEyeImage,
                                 noseTip = noseRaw,
-                                mouthLeft = leftMouthRaw,
-                                mouthRight = rightMouthRaw,
+                                mouthLeft = mouthLeftImage,
+                                mouthRight = mouthRightImage,
                             ),
                         ),
                     )

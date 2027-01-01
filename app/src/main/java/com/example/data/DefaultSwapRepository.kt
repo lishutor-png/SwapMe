@@ -59,6 +59,7 @@ class DefaultSwapRepository(
     private val gallerySaver: MediaStoreGallerySaver,
     private val dispatchers: DispatcherProvider,
     private val faceSwapPipeline: com.example.ai.FaceSwapPipeline? = null,
+    private val diagnosticStore: com.example.ai.InMemoryDiagnosticStore? = null,
 ) : SwapRepository {
 
     override suspend fun detectFacesInImage(
@@ -149,6 +150,7 @@ class DefaultSwapRepository(
         var finalOutputBitmap: Bitmap? = null
 
         try {
+            diagnosticStore?.clear()
             emit(SwapPipelineEvent.Progress(SwapProgress(SwapStage.VALIDATING_MODELS)))
             coroutineContext.ensureActive()
 
@@ -202,6 +204,7 @@ class DefaultSwapRepository(
                     selectedTargetFaceId = request.selectedTargetFaceId,
                     settings = request.settings,
                     captureRawSwapForInspection = true,
+                    captureDiagnostics = diagnosticStore != null,
                     onProgress = { prog -> emit(SwapPipelineEvent.Progress(prog)) },
                 )
                 if (pipelineRes is AppResult.Failure) {
@@ -209,6 +212,7 @@ class DefaultSwapRepository(
                     return@flow
                 }
                 val output = (pipelineRes as AppResult.Success).data
+                diagnosticStore?.replace(output.diagnosticPreviews)
                 finalOutputBitmap = output.blendedFullResBitmap
                 val resultId = UUID.randomUUID().toString()
                 val isPng = request.settings.defaultOutputFormat == OutputFormat.PNG
@@ -237,6 +241,7 @@ class DefaultSwapRepository(
                     createdAtEpochMs = createdAt,
                     rawSwapPath = rawSwapFile?.absolutePath,
                     telemetry = output.telemetry,
+                    diagnostics = output.diagnostics,
                 )
                 lastResultRepository.saveLastResult(
                     LastResultItem(
@@ -403,6 +408,7 @@ class DefaultSwapRepository(
                     sourceFace = faceForBlend,
                     referenceFace = targetAlignedBitmap,
                     strength = 0.75f,
+                    alignment = tgtAligned.metadata,
                 )
             } else {
                 faceForBlend

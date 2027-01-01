@@ -130,6 +130,10 @@ class AppContainer(context: Context) {
         RealModelValidator(modelManager, ortSessionFactory)
     }
 
+    val diagnosticStore: com.example.ai.InMemoryDiagnosticStore by lazy {
+        com.example.ai.InMemoryDiagnosticStore()
+    }
+
     private val historyDatabase: HistoryDatabase by lazy {
         Room.databaseBuilder(
             appContext,
@@ -171,6 +175,7 @@ class AppContainer(context: Context) {
             gallerySaver = gallerySaver,
             dispatchers = dispatchers,
             faceSwapPipeline = faceSwapPipeline,
+            diagnosticStore = diagnosticStore,
         )
     }
 
